@@ -11,6 +11,7 @@ import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runti
 import { splitWorktreeId } from '../../../../../shared/worktree/id'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 import { defineMethod } from '../../core'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
@@ -117,6 +118,12 @@ export const WORKTREE_METHODS = [
         async () => {
           const { runtime } = context
           const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
+          if (
+            repo.projectMode === 'research' &&
+            (params.startupAgent || params.startupDraft?.trim())
+          ) {
+            throw new AgentLaunchSurfaceUnavailableError('Research projects use Chat for agents.')
+          }
           const automationProvenance =
             resolveAutomationWorkspaceProvenance({
               authority: runtime,

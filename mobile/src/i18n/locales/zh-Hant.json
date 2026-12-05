@@ -8364,6 +8364,11 @@
     "selectFolder": "選擇資料夾"
   },
   "projectAdmission": {
+    "assistantOpenFailed": "無法開啟研究助手。",
+    "projectMode": "專案模式",
+    "generalMode": "通用",
+    "researchMode": "研究",
+    "researchModeUnavailable": "請更新此主機上的 Orca，再建立研究專案。",
     "openFolder": "開啟資料夾",
     "cloneFromUrl": "從 URL 複製",
     "newRepository": "新增儲存庫",

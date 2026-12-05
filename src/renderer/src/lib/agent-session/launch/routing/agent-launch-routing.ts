@@ -14,6 +14,7 @@ export type AgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 export type AgentLaunchRoutingInput = {
   agent: TuiAgent
   preferredSurface?: 'chat'
+  researchChatOnly?: boolean
   settings: NativeChatDefaultSettings | null | undefined
   executionHostId: string
   /** Capabilities of the target host; `null` = not yet established. */
@@ -32,9 +33,9 @@ export type AgentLaunchRoutingInput = {
 }
 
 export function resolveAgentLaunchRoute(input: AgentLaunchRoutingInput): AgentLaunchRoute {
-  return (input.preferredSurface === 'chat' ||
-    nativeChatPreferenceFor(input.settings, input.agent)) &&
-    structuredAgentLaunchSupported(input)
+  return input.researchChatOnly ||
+    ((input.preferredSurface === 'chat' || nativeChatPreferenceFor(input.settings, input.agent)) &&
+      structuredAgentLaunchSupported(input))
     ? 'structured-native-chat'
     : 'terminal-tui'
 }

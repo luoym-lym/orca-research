@@ -241,6 +241,7 @@ export function useAgentMenuObservation(
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
+    chatOnly: input.researchChatOnly,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
   const model: NewTabAgentMenuModel = loading
@@ -281,9 +282,10 @@ export function useAgentMenuObservation(
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
       const cliMissing =
         target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
-      const selection = resolveAgentMenuSelection({
+      return resolveAgentMenuSelection({
         agent,
         surface,
+        chatOnly: input.researchChatOnly,
         preferredSurface,
         settings,
         executionHostId,
@@ -305,11 +307,9 @@ export function useAgentMenuObservation(
           !unresolvedTarget &&
           !inventoryFailed &&
           (capabilityPending || availability?.state === 'pending' || hostCatalogPending),
-        plain
+        plain,
+        terminalPending
       })
-      const terminalWaiting =
-        selection.ready && terminalPending && selection.choice?.route === 'terminal-tui'
-      return { ...selection, ready: selection.ready && !terminalWaiting, terminalWaiting }
     }
   }
 }

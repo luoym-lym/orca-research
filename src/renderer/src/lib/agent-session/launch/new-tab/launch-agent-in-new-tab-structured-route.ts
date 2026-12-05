@@ -29,6 +29,7 @@ export function launchStructuredAgentFromNewTab(args: {
   focusIntent?: NativeChatComposerFocusIntent
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   onHostDeclined?: () => StructuredLaunchTerminal
+  chatOnly?: boolean
   openTerminal: (terminalPlan: AgentSessionLaunchPlan, activate?: false) => AgentTabLaunchOutcome
 }): StructuredFromNewTab | Extract<AgentTabLaunchOutcome, { refused: unknown }> | null {
   const { plan, beforeSurfaceOpen } = args
@@ -41,8 +42,11 @@ export function launchStructuredAgentFromNewTab(args: {
     ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
     target: { worktreeId: args.worktreeId },
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
-    ...(args.onHostDeclined ? { declinedOpensCallerSurface: true as const } : {}),
+    ...(args.onHostDeclined && !args.chatOnly ? { declinedOpensCallerSurface: true as const } : {}),
     onHostDeclined: (_target, activate) => {
+      if (args.chatOnly) {
+        return { opened: false }
+      }
       if (args.onHostDeclined) {
         return args.onHostDeclined()
       }

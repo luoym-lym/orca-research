@@ -30,10 +30,7 @@ import {
   type WorktreeActivationOptions
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
-import {
-  isWorktreeInHiddenProject,
-  liftSidebarFiltersHidingWorktree
-} from './worktree-activation-sidebar-filters'
+import { revealActivatedWorktree } from './worktree-activation-sidebar-filters'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { revealFloatingWorkspacePanel } from '../../../components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { findPendingWorktreeCreationId } from '../creation/pending-worktree-creation'
@@ -44,6 +41,8 @@ import {
   recordShownTabFocus
 } from './worktree-activation-visit'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { openResearchAssistant } from '@/lib/workspace/research/open-research-assistant'
+import { researchProjectForWorktree } from '@/lib/workspace/research/research-launch-workspace'
 
 import {
   workspaceActivationResult,
@@ -178,6 +177,7 @@ export function activateAndRevealWorktreeWithOutcome(
   const hasActivationWork = Boolean(
     opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand
   )
+  const research = researchProjectForWorktree(state.repos, wt, opts?.executionHostId)
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   // Why: a plain reselect should still reveal the sidebar row but must not restamp focus recency or wake persistence.
@@ -218,26 +218,27 @@ export function activateAndRevealWorktreeWithOutcome(
 
   // Decide gate before resuming: resume consumes sleeping evidence, and late structured inventory can otherwise authorize a shell beside a pending chat (STA-1111).
   const shouldGateAgentActivation =
+    !research &&
     !hasActivationWork &&
     (workspaceHasSleepingAgentSessions(postActivationState, worktreeId) ||
       (canInspectAgentActivationInventory() &&
         shouldAutoCreateInitialTerminal(
           postActivationState.reconcileWorktreeTabModel(worktreeId).renderableTabCount
         )))
-  if (!shouldGateAgentActivation) {
-    // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
-    resumeSleepingAgentSessionsForWorktree(worktreeId)
-  } else {
+  if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(worktreeId, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })
+  } else if (!research) {
+    // Resume preserved provider sessions before shell seeding; synchronous tab creation prevents an extra bare shell.
+    resumeSleepingAgentSessionsForWorktree(worktreeId)
   }
 
   const primaryTabId =
-    shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
+    research || shouldGateAgentActivation || (providesInitialSurface && !hasActivationWork)
       ? null
       : ensureWorktreeHasInitialTerminal(
           useAppStore.getState(),
@@ -263,24 +264,10 @@ export function activateAndRevealWorktreeWithOutcome(
   if (opts?.showWorkspaceList) {
     state.setSidebarBody('workspaces')
   }
-  // No sidebar card to reveal; lifting filters for it would only discard the user's.
-  const inHiddenProject = isWorktreeInHiddenProject(wt)
-  if (opts?.clearSidebarFilters !== false && !inHiddenProject) {
-    liftSidebarFiltersHidingWorktree(wt)
-  }
-
-  if (opts?.revealInSidebar !== false && !inHiddenProject) {
-    if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
-      state.revealWorktreeInSidebar(worktreeId, {
-        ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
-        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {})
-      })
-    } else {
-      state.revealWorktreeInSidebar(worktreeId)
-    }
-  }
+  revealActivatedWorktree(state, wt, opts)
 
   const startupAccepted =
+    !research &&
     opts?.notifyHostRuntime !== false &&
     !opts?.backendStartupTerminalSpawned &&
     opts?.providesInitialSurface !== true &&
@@ -292,6 +279,13 @@ export function activateAndRevealWorktreeWithOutcome(
       agent: opts?.agent
     })
   recordShownTabFocus(useAppStore.getState(), worktreeId)
+  if (
+    research &&
+    !providesInitialSurface &&
+    (opts?.navigationIntent === 'user-open' || opts?.worktreeCreationId)
+  ) {
+    void openResearchAssistant(research)
+  }
 
   return { opened: { primaryTabId, ...(startupAccepted ? { startupAccepted } : {}) } }
 }

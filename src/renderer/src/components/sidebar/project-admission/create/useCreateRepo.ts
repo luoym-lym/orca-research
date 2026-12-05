@@ -5,8 +5,11 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectMode } from '../../../../../../shared/project/project-types'
+import type { BotAgent } from '../../../../../../shared/bot-types'
 import type { RepoCreateFailure } from '../../../../../../shared/repository/creation/repo-create-failure-copy'
 import { repoCreateErrorText } from './repo-create-error-copy'
 import { translate } from '@/i18n/i18n'
@@ -41,6 +44,7 @@ export function useCreateRepo(
 ) {
   const { onWindowsDriveRefusal } = options
   const [createName, setCreateName] = useState('')
+  const [createMode, setCreateMode] = useState<ProjectMode>('general')
   const [createParent, setCreateParent] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
@@ -55,10 +59,16 @@ export function useCreateRepo(
   const resetCreateState = useCallback(() => {
     createGenRef.current++
     setCreateName('')
+    setCreateMode('general')
     setCreateParent('')
     setCreateError(null)
     setIsCreating(false)
   }, [])
+
+  const handleModeChange = (mode: ProjectMode): void => {
+    setCreateMode(mode)
+    setCreateError(null)
+  }
 
   const handlePickParent = useCallback(async (): Promise<string | null> => {
     if (options.runtimeEnvironmentId?.trim()) {
@@ -81,147 +91,159 @@ export function useCreateRepo(
     return null
   }, [mountedRef, options.runtimeEnvironmentId])
 
-  const handleCreate = useCallback(async () => {
-    const name = createName.trim()
-    const parentPath = createParent.trim()
-    // Block unresolved hosts so creation cannot silently fall back to this computer.
-    if (!name || !parentPath || options.hostId === null) {
-      return
-    }
-    const requestHostToken = hostTokenRef.current
-    const gen = ++createGenRef.current
-    const isCurrent = (): boolean =>
-      gen === createGenRef.current &&
-      requestHostToken === hostTokenRef.current &&
-      mountedRef.current
-    setIsCreating(true)
-    setCreateError(null)
-    try {
-      const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
-      const createKind = 'git' as const
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<
-              { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-            >(
-              target,
-              'repo.create',
-              {
-                parentPath,
-                name,
-                kind: createKind
-              },
-              // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
-              { timeoutMs: 60_000, wake: true }
-            )
-          : await window.api.repos.create({
-              parentPath,
-              name,
-              kind: createKind
-            })
-      if (!isCurrent()) {
+  const handleCreate = useCallback(
+    async (researchAssistantAgent?: BotAgent) => {
+      const name = createName.trim()
+      const parentPath = createParent.trim()
+      // Block unresolved hosts so creation cannot silently fall back to this computer.
+      if (!name || !parentPath || options.hostId === null) {
         return
       }
-      if ('error' in result) {
-        const refusal =
-          'windowsDriveRefusal' in result
-            ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
-            : null
-        if (refusal && onWindowsDriveRefusal) {
-          onWindowsDriveRefusal(refusal)
+      const requestHostToken = hostTokenRef.current
+      const gen = ++createGenRef.current
+      const isCurrent = (): boolean =>
+        gen === createGenRef.current &&
+        requestHostToken === hostTokenRef.current &&
+        mountedRef.current
+      setIsCreating(true)
+      setCreateError(null)
+      try {
+        const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
+        const createArgs = {
+          parentPath,
+          name,
+          kind: 'git' as const,
+          ...(createMode === 'research' ? { projectMode: createMode, researchAssistantAgent } : {})
+        }
+        const result =
+          target.kind === 'environment'
+            ? await callRuntimeRpc<
+                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
+              >(
+                target,
+                createMode === 'research' ? 'repo.createResearchProject' : 'repo.create',
+                createArgs,
+                // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
+                { timeoutMs: 60_000, wake: true }
+              )
+            : await window.api.repos.create(createArgs)
+        if (!isCurrent()) {
+          return
+        }
+        if ('error' in result) {
+          const refusal =
+            'windowsDriveRefusal' in result
+              ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
+              : null
+          if (refusal && onWindowsDriveRefusal) {
+            onWindowsDriveRefusal(refusal)
+          } else {
+            setCreateError(repoCreateErrorText(result))
+          }
+          return
+        }
+        const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
+          result.repo,
+          {
+            runtimeEnvironmentId: options.runtimeEnvironmentId
+          }
+        )
+        // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
+        if (wasDeduped) {
+          toast.info(
+            translate(
+              'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
+              'Project already added'
+            ),
+            {
+              description: repo.displayName
+            }
+          )
         } else {
-          setCreateError(repoCreateErrorText(result))
+          toast.success(
+            translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
+            {
+              description: repo.displayName
+            }
+          )
         }
-        return
-      }
-      const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
-        result.repo,
-        {
-          runtimeEnvironmentId: options.runtimeEnvironmentId
-        }
-      )
-      // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
-      if (wasDeduped) {
-        toast.info(
-          translate(
-            'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
-            'Project already added'
-          ),
-          {
-            description: repo.displayName
+        const ownerOptions = worktreeRefreshOptions(options.runtimeEnvironmentId)
+        if (isGitRepoKind(repo)) {
+          // Reveal persisted projects even after transient non-authoritative refreshes.
+          await fetchWorktrees(repo.id, ownerOptions)
+          if (!isCurrent()) {
+            return
           }
-        )
-      } else {
-        toast.success(
-          translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
-          {
-            description: repo.displayName
+          await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
+        } else {
+          // Folder projects activate their synthetic root before close, matching the add-folder path.
+          await (ownerOptions.executionHostId
+            ? fetchWorktrees(repo.id, {
+                executionHostId: ownerOptions.executionHostId
+              })
+            : fetchWorktrees(repo.id))
+          if (!isCurrent()) {
+            return
           }
-        )
-      }
-      const ownerOptions = worktreeRefreshOptions(options.runtimeEnvironmentId)
-      if (isGitRepoKind(repo)) {
-        // Reveal persisted projects even after transient non-authoritative refreshes.
-        await fetchWorktrees(repo.id, ownerOptions)
-        if (!isCurrent()) {
-          return
-        }
-        await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
-      } else {
-        // Folder projects activate their synthetic root before close, matching the add-folder path.
-        await (ownerOptions.executionHostId
-          ? fetchWorktrees(repo.id, {
-              executionHostId: ownerOptions.executionHostId
+          const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
+            (worktree) =>
+              ownerOptions.executionHostId === undefined ||
+              worktree.hostId === ownerOptions.executionHostId
+          )
+          if (folderWorktree) {
+            activateAndRevealWorktree(folderWorktree.id, {
+              sidebarRevealBehavior: 'auto',
+              ...(ownerOptions.executionHostId
+                ? { executionHostId: ownerOptions.executionHostId }
+                : {})
             })
-          : fetchWorktrees(repo.id))
+          }
+          await markOnboardingProjectAdded('addedFolder')
+          closeModal()
+        }
+      } catch (err) {
         if (!isCurrent()) {
           return
         }
-        const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
-          (worktree) =>
-            ownerOptions.executionHostId === undefined ||
-            worktree.hostId === ownerOptions.executionHostId
+        setCreateError(
+          createMode === 'research' &&
+            err instanceof RuntimeRpcCallError &&
+            err.code === 'method_not_found'
+            ? translate(
+                'auto.components.sidebar.AddRepoCreateStep.researchModeUnavailable',
+                'Update Orca on this host to create a Research project.'
+              )
+            : extractIpcErrorMessage(err, String(err))
         )
-        if (folderWorktree) {
-          activateAndRevealWorktree(folderWorktree.id, {
-            sidebarRevealBehavior: 'auto',
-            ...(ownerOptions.executionHostId
-              ? { executionHostId: ownerOptions.executionHostId }
-              : {})
-          })
+      } finally {
+        // Only the current invocation may clear loading; stale results must not hide a newer create flow.
+        if (isCurrent()) {
+          setIsCreating(false)
         }
-        await markOnboardingProjectAdded('addedFolder')
-        closeModal()
       }
-    } catch (err) {
-      if (!isCurrent()) {
-        return
-      }
-      setCreateError(extractIpcErrorMessage(err, String(err)))
-    } finally {
-      // Only the current invocation may clear loading; stale results must not hide a newer create flow.
-      if (isCurrent()) {
-        setIsCreating(false)
-      }
-    }
-  }, [
-    createName,
-    createParent,
-    fetchWorktrees,
-    mountedRef,
-    closeModal,
-    onGitRepoReady,
-    onWindowsDriveRefusal,
-    options.hostId,
-    options.runtimeEnvironmentId
-  ])
+    },
+    [
+      createName,
+      createMode,
+      createParent,
+      fetchWorktrees,
+      mountedRef,
+      closeModal,
+      onGitRepoReady,
+      onWindowsDriveRefusal,
+      options.hostId,
+      options.runtimeEnvironmentId
+    ]
+  )
 
   return {
     createName,
+    createMode,
     createParent,
     createError,
     isCreating,
     setCreateName,
+    setCreateMode: handleModeChange,
     setCreateParent,
     setCreateError,
     resetCreateState,

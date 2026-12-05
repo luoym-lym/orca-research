@@ -34,6 +34,11 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { Bot } from 'lucide-react-native'
+import { ListRow } from '../../components/list/ListGroup'
+import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { RESEARCH_ASSISTANT_NAME } from '../../../../src/shared/project/research-assistant'
+import { useOpenResearchAssistant } from '../workspace-actions/use-open-research-assistant'
 
 export function HostWorkspaceList({
   controller,
@@ -88,6 +93,12 @@ export function HostWorkspaceList({
   // Notices and action errors are one-line toasts, not banners stacked over the title. A sheet
   // over the list would hide one, so it shows once the sheets close, then clears itself.
   const { actionError, serverNotice, setActionError, setServerNotice } = state
+  const openResearchAssistant = useOpenResearchAssistant({
+    client: controller.client,
+    hostCapabilities: controller.hostCapabilities,
+    hostId,
+    onError: setActionError
+  })
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
   const notice = sheetOpen ? null : actionError || serverNotice || routeNotice || null
@@ -138,6 +149,17 @@ export function HostWorkspaceList({
   const { toggleCollapsed, toggleWorktreeLineage } = settings
   const { setActionTarget } = state
   const { openWorktreeSession, openNewWorktreeModal, setWorktreeUnread, togglePin } = actions
+  const openListedWorkspace = useCallback(
+    (item: Worktree, paneKey?: string) => {
+      const repo = repoById.get(item.repoId)
+      if (!paneKey && repo?.projectMode === 'research') {
+        void openResearchAssistant(repo.id, item.hostId ?? getRepoExecutionHostId(repo))
+      } else {
+        openWorktreeSession(item, paneKey)
+      }
+    },
+    [openResearchAssistant, openWorktreeSession, repoById]
+  )
   const canCreate = connState === 'connected' && !isReadOnly
   const { pinnedIds } = state
   // The writes change identity with every catalog read; rows keep one callback so a poll that
@@ -156,22 +178,37 @@ export function HostWorkspaceList({
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
       const collapseKey = section.collapseKey ?? section.key
+      const research = section.repo?.projectMode === 'research' ? section.repo : null
       return (
         bots.header(section, collapsedGroups, pendingCollapseKeys, toggleCollapsed) ?? (
-          <HostSectionHeader
-            title={section.title}
-            icon={section.icon}
-            isProjectGroup={section.isProjectGroup}
-            projectGroupDepth={section.projectGroupDepth}
-            pendingCreations={section.pendingCreations}
-            collapseKey={collapseKey}
-            collapsed={collapsedGroups.has(collapseKey)}
-            count={section.count ?? sectionCounts.get(section.key) ?? 0}
-            pending={pendingCollapseKeys.has(collapseKey)}
-            groupByRepo={groupBy === 'repo'}
-            repoLook={groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null}
-            onToggle={toggleCollapsed}
-          />
+          <>
+            <HostSectionHeader
+              title={section.title}
+              icon={section.icon}
+              isProjectGroup={section.isProjectGroup}
+              projectGroupDepth={section.projectGroupDepth}
+              pendingCreations={section.pendingCreations}
+              collapseKey={collapseKey}
+              collapsed={collapsedGroups.has(collapseKey)}
+              count={section.count ?? sectionCounts.get(section.key) ?? 0}
+              pending={pendingCollapseKeys.has(collapseKey)}
+              groupByRepo={groupBy === 'repo'}
+              repoLook={
+                groupBy === 'repo' && section.repo ? repoLookById.get(section.repo.id) : null
+              }
+              onToggle={toggleCollapsed}
+            />
+            {research && !collapsedGroups.has(collapseKey) ? (
+              <ListRow
+                title={RESEARCH_ASSISTANT_NAME}
+                leading={<Bot size={16} color={colors.textSecondary} />}
+                disabled={!statusLive || isReadOnly}
+                onPress={() =>
+                  void openResearchAssistant(research.id, getRepoExecutionHostId(research))
+                }
+              />
+            ) : null}
+          </>
         )
       )
     },
@@ -182,7 +219,11 @@ export function HostWorkspaceList({
       groupBy,
       repoLookById,
       toggleCollapsed,
-      bots
+      bots,
+      colors.textSecondary,
+      isReadOnly,
+      openResearchAssistant,
+      statusLive
     ]
   )
 
@@ -205,7 +246,7 @@ export function HostWorkspaceList({
             hideRepo={groupBy === 'repo' && !view.showProjectName}
             cardDetails={cardDetails}
             agentActivityDisplayMode={agentActivityDisplayMode}
-            onPress={openWorktreeSession}
+            onPress={openListedWorkspace}
             onAgentPress={openWorktreeSession}
             statusLive={statusLive && !view.hostContextHealthLabel}
             // A bot's home goes through the bot's own delete, not the workspace menu.
@@ -238,6 +279,7 @@ export function HostWorkspaceList({
       groupBy,
       agentActivityDisplayMode,
       openWorktreeSession,
+      openListedWorkspace,
       statusLive,
       setActionTarget,
       toggleWorktreeLineage,

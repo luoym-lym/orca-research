@@ -5,14 +5,14 @@ import {
   addHostProject,
   admissionErrorMessage,
   type CloneTarget,
-  cloneHostProject,
-  createHostProject
+  cloneHostProject
 } from './project-admission-operations'
 import type { AddProjectPage, CloneJob, HostPath } from './add-project-flow-types'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
+import { useCreateProjectForm } from './use-create-project-form'
 
 // Read when Clone is pressed, never during render.
 function cloneStartTime(): number {
@@ -36,7 +36,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
    *  keeps its page and the owner shows it as the content of its one drawer. */
   nav?: { page: AddProjectPage | null; go: (page: AddProjectPage | null) => void }
 }) {
-  const { hosts } = args
   // The newest onAdded: a clone settles minutes after the render that started it.
   const onAddedRef = useRef(args.onAdded)
   useEffect(() => {
@@ -59,8 +58,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   // A chosen computer that drops out leaves none chosen: never quietly another, with its paths.
   const host =
     hostKey === null
-      ? (hosts[0] ?? null)
-      : (hosts.find((candidate) => candidate.key === hostKey) ?? null)
+      ? (args.hosts[0] ?? null)
+      : (args.hosts.find((candidate) => candidate.key === hostKey) ?? null)
   const onHost = (picked: HostPath | null) =>
     picked && host && picked.hostKey === host.key ? picked.path : null
 
@@ -74,10 +73,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
   const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
 
-  const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
 
   // Views swap in place inside one drawer, so there is no second sheet to wait out.
   function go(next: AddProjectPage | null): void {
@@ -91,13 +87,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   function open(way: AddProjectPage, options: { cloneUrl?: string; tag?: Tag } = {}): void {
     opening.current += 1
     // The computer is fixed for the opening (one that dropped out isn't kept): it never shifts under a view.
-    if (hostKey === null || !hosts.some((candidate) => candidate.key === hostKey)) {
-      setHostKey(hosts[0]?.key ?? null)
+    if (hostKey === null || !args.hosts.some((candidate) => candidate.key === hostKey)) {
+      setHostKey(args.hosts[0]?.key ?? null)
     }
     setStart(way)
     setTag(options.tag)
     setAddError(null)
-    setCreateError(null)
+    resetCreateForm()
     if (options.cloneUrl !== undefined && cloneJob.status !== 'cloning') {
       setUrl(options.cloneUrl)
       setCloneName('')
@@ -117,7 +113,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       go('create')
     } else if (
       (from !== start && start === 'choose') ||
-      (from !== 'choose' && from === start && hosts.length > 1)
+      (from !== 'choose' && from === start && args.hosts.length > 1)
     ) {
       // A sheet opened directly (New workspace's empty state) goes back to where another computer can be chosen.
       setStart('choose')
@@ -137,6 +133,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
 
   const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
   const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
+  const {
+    form: createForm,
+    reset: resetCreateForm,
+    clearAgent
+  } = useCreateProjectForm(host, parent, page === 'create')
   const trimmedUrl = url.trim()
   const trimmedCloneName = cloneName.trim()
   // The host derives the folder from the URL and says whether it is taken, as the desktop asks it.
@@ -244,25 +245,6 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  async function create(): Promise<void> {
-    const name = createName.trim()
-    if (!host || !parent || !name || creating) {
-      return
-    }
-    setCreating(true)
-    setCreateError(null)
-    const startedIn = opening.current
-    try {
-      const repo = await createHostProject(host.client, parent, name)
-      setCreateName('')
-      landed(repo, host, tag, startedIn)
-    } catch (error) {
-      setCreateError(admissionErrorMessage(error))
-    } finally {
-      setCreating(false)
-    }
-  }
-
   function pickParent(folder: HostFolder): void {
     if (!host) {
       return
@@ -282,6 +264,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       return
     }
     setHostKey(key)
+    clearAgent()
     setAddError(null)
     leaveSettledClone()
   }
@@ -300,7 +283,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     close,
     exit,
     go,
-    hosts,
+    hosts: args.hosts,
     host,
     chooseHost,
     hostPlaces,
@@ -325,15 +308,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       retry: retryClone
     },
     createForm: {
-      name: createName,
-      setName: (value: string) => {
-        setCreateName(value)
-        setCreateError(null)
-      },
-      parent,
-      creating,
-      error: createError,
-      create
+      ...createForm,
+      create: () => {
+        const startedIn = opening.current
+        return createForm.create((repo, on) => landed(repo, on, tag, startedIn))
+      }
     },
     pickParent
   }

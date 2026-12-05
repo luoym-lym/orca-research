@@ -10,6 +10,7 @@ export const MOBILE_PROJECT_RPC_METHODS = [
   'repo.gitAvailable',
   'repo.hooks',
   'repo.list',
+  'repo.openResearchAssistant',
   'repo.saveSparsePreset',
   'repo.searchRefs',
   'repo.sparsePresets',
@@ -19,6 +20,7 @@ export const MOBILE_PROJECT_RPC_METHODS = [
   'repo.checkCloneTarget',
   'repo.clone',
   'repo.create',
+  'repo.createResearchProject',
   'repo.defaultCreateParent',
   // A group's folder workspace; also admits agent.launch's create-folder-workspace target
   // (agent-launch-target-authorization.ts). The host checks the group's setup trust itself.

@@ -257,6 +257,7 @@ function createProjectFromRepo(repo: Repo, projectId: string): Project {
     badgeColor: repo.badgeColor,
     ...(repo.repoIcon !== undefined ? { repoIcon: repo.repoIcon } : {}),
     ...(repo.kind ? { kind: repo.kind } : {}),
+    ...(repo.projectMode ? { mode: repo.projectMode } : {}),
     ...(identity ? { providerIdentity: identity } : {}),
     ...(gitRemoteIdentity ? { gitRemoteIdentity } : {}),
     sourceRepoIds: [repo.id],
@@ -268,6 +269,9 @@ function createProjectFromRepo(repo: Repo, projectId: string): Project {
 /** Mutates the draft in place — only ever call this on an accumulator this projection owns. */
 function mergeProjectRepo(accumulator: ProjectAccumulator, repo: Repo): void {
   const { project, sourceRepoIds } = accumulator
+  if (repo.projectMode === 'research') {
+    project.mode = repo.projectMode
+  }
   if (!sourceRepoIds.has(repo.id)) {
     sourceRepoIds.add(repo.id)
     project.sourceRepoIds.push(repo.id)

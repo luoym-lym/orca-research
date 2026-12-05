@@ -59,6 +59,8 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** Host-resolved Research project policy; terminal fallback is disabled. */
+  researchChatOnly?: true
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

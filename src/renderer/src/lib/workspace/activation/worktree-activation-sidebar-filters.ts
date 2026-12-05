@@ -9,6 +9,31 @@ import {
 import { revealRepoInProjectFilter } from '@/components/sidebar/worktree-list/controls/project-filter-reveal'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
+import type { WorktreeActivationOptions } from './worktree-activation-surface-selection'
+import type { AppState } from '@/store/types'
+
+export function revealActivatedWorktree(
+  state: AppState,
+  worktree: Worktree,
+  options?: WorktreeActivationOptions
+): void {
+  if (isWorktreeInHiddenProject(worktree)) {
+    return
+  }
+  if (options?.clearSidebarFilters !== false) {
+    liftSidebarFiltersHidingWorktree(worktree)
+  }
+  if (options?.revealInSidebar !== false) {
+    if (options?.sidebarRevealBehavior || options?.executionHostId) {
+      state.revealWorktreeInSidebar(worktree.id, {
+        ...(options.sidebarRevealBehavior ? { behavior: options.sidebarRevealBehavior } : {}),
+        ...(options.executionHostId ? { executionHostId: options.executionHostId } : {})
+      })
+    } else {
+      state.revealWorktreeInSidebar(worktree.id)
+    }
+  }
+}
 
 /** Hiding is no filter: opening such a workspace leaves the sidebar's filters and the project hidden. */
 export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'>): boolean {

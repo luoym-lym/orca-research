@@ -82,12 +82,16 @@ export function buildNewTabAgentMenuRows(args: {
   chatProgram: (agent: TuiAgent) => ChatProgramObservation
   /** Offer chats for agents the host lacks: the chat walks through installing and signing in. */
   offerAgentSetup?: boolean
+  chatOnly?: boolean
   hostPlatform?: string | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
   const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
   if (args.hostChatAnswer('claude') === 'no-chats') {
+    if (args.chatOnly) {
+      return []
+    }
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',
       agent
@@ -108,7 +112,7 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    const displayed = nativeChatPreferenceFor(settings, agent)
+    const displayed = args.chatOnly || nativeChatPreferenceFor(settings, agent)
     if (!displayed && (!installed.includes(agent) || !canOpen(agent))) {
       continue
     }
@@ -163,7 +167,7 @@ export function buildNewTabAgentMenuRows(args: {
     })),
     ...orderAgentLaunchPickerAgents(
       defaultAgent,
-      installed.filter((agent) => !runnable.includes(agent))
+      args.chatOnly ? [] : installed.filter((agent) => !runnable.includes(agent))
     ).map((agent) => ({
       kind: 'cli' as const,
       agent,

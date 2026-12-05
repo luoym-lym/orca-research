@@ -6,6 +6,7 @@ import { closeTestStores, createStore, testState } from '../persistence/persiste
 import type { Store } from '../persistence/loading-store/store'
 import { BOT_AVATAR_FILE, mascotAvatar } from '../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
+import { RuntimeRepositoryRegistrationController } from '../runtime/repositories/runtime-repository-registration-controller'
 import { BotController } from './bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
@@ -69,6 +70,53 @@ describe('BotController', () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     rmSync(osHome.dir, { recursive: true, force: true })
+  })
+
+  it('keeps exactly one assistant per Research project across simultaneous opens and reloads', async () => {
+    const registration = new RuntimeRepositoryRegistrationController({
+      getStore: () => store,
+      invalidateResolvedWorktrees: vi.fn(),
+      invalidateWorktreeScan: vi.fn(),
+      notifyReposChanged: vi.fn()
+    })
+    const paperProject = await registration.create(
+      testState.dir,
+      'paper',
+      'folder',
+      'research',
+      'codex'
+    )
+    const surveyProject = await registration.create(testState.dir, 'survey', 'folder', 'research')
+    if ('error' in paperProject || 'error' in surveyProject) {
+      throw new Error('Research project creation failed')
+    }
+    const paperId = paperProject.repo.id
+    const surveyId = surveyProject.repo.id
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    store = createStore()
+    const chooseAgent = async () => 'claude' as const
+    const [paper, retry, survey] = await Promise.all([
+      bots.ensureResearchAssistant(paperId, chooseAgent),
+      bots.ensureResearchAssistant(paperId, chooseAgent),
+      bots.ensureResearchAssistant(surveyId, chooseAgent)
+    ])
+    expect(retry.id).toBe(paper.id)
+    expect(survey.id).not.toBe(paper.id)
+    expect(survey.folderWorkspaceId).not.toBe(paper.folderWorkspaceId)
+    await closeTestStores()
+    store = createStore()
+    expect(
+      store.getBots().map(({ id, name, agent, researchProjectRepoId }) => ({
+        id,
+        name,
+        agent,
+        researchProjectRepoId
+      }))
+    ).toEqual([
+      { id: paper.id, name: 'assistant', agent: 'codex', researchProjectRepoId: paperId },
+      { id: survey.id, name: 'assistant', agent: 'claude', researchProjectRepoId: surveyId }
+    ])
   })
 
   describe('avatar revision', () => {

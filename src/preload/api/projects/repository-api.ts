@@ -1,5 +1,6 @@
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
+import type { BotAgent } from '../../../shared/bot-types'
 import type {
   CloneTargetArgs,
   CloneTargetCheck
@@ -16,6 +17,7 @@ import type {
 } from '../../../shared/project/groups/project-group-types'
 import type {
   Project,
+  ProjectMode,
   ProjectHostSetup,
   ProjectHostSetupCreateArgs,
   ProjectHostSetupCreateResult,
@@ -100,6 +102,8 @@ export type RepositoryApi = {
     parentPath: string
     name: string
     kind: 'git' | 'folder'
+    projectMode?: ProjectMode
+    researchAssistantAgent?: BotAgent
   }) => Promise<{ repo: Repo } | RepoCreateFailure>
   isGitAvailable: () => Promise<boolean>
   getDefaultCreateProjectParent: () => Promise<string>

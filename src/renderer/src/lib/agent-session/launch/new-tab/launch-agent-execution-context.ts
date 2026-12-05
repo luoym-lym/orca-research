@@ -14,6 +14,17 @@ import {
 } from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { useAppStore } from '@/store/index'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isResearchLaunchWorkspace } from '@/lib/workspace/research/research-launch-workspace'
+
+export function isResearchAgentTabLaunch(
+  store: ReturnType<typeof useAppStore.getState>,
+  args: Pick<LaunchAgentInNewTabArgs, 'worktreeId' | 'workspaceExecutionHostId'>
+): boolean {
+  const hostId =
+    args.workspaceExecutionHostId ?? getExecutionHostIdForWorktree(store, args.worktreeId)
+  return isResearchLaunchWorkspace(store, args, hostId)
+}
 
 export type AgentLaunchExecutionContext = {
   /** `undefined` means rival host rows disagree, which is not evidence of a remote. */

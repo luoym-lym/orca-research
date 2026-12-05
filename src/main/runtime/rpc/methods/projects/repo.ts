@@ -23,6 +23,7 @@ import {
 import {
   RepoClone,
   RepoCreate,
+  RepoCreateResearchProject,
   RepoHooksCheck,
   RepoHooksRead,
   RepoIssueCommandWrite,
@@ -37,6 +38,7 @@ import {
   RepoUpdate
 } from '../../../../../shared/rpc-contract/projects/repo-params'
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
+import { REPO_RESEARCH_ASSISTANT_METHOD } from './repo-research-assistant'
 
 export const REPO_METHODS = [
   defineMethod({
@@ -56,6 +58,7 @@ export const REPO_METHODS = [
     }
   }),
   ...PROJECT_RUNTIME_METHODS,
+  REPO_RESEARCH_ASSISTANT_METHOD,
   ...PROJECT_GROUP_METHODS,
   ...FOLDER_WORKSPACE_METHODS,
   defineMethod({
@@ -114,6 +117,23 @@ export const REPO_METHODS = [
     handler: async (params, context) =>
       projectRepoResultVisibilityForClient(
         await context.runtime.createRepo(params.parentPath, params.name, params.kind),
+        context
+      )
+  }),
+  // Older hosts ignore extra repo.create fields. A separate method prevents a silent General fallback.
+  defineMethod({
+    name: 'repo.createResearchProject',
+    permission: 'workspace',
+    params: RepoCreateResearchProject,
+    handler: async (params, context) =>
+      projectRepoResultVisibilityForClient(
+        await context.runtime.createRepo(
+          params.parentPath,
+          params.name,
+          params.kind,
+          'research',
+          params.researchAssistantAgent
+        ),
         context
       )
   }),

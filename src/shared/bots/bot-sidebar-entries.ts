@@ -15,7 +15,9 @@ export function getBotSidebarEntries<
   W extends BotHomeWorkspace
 >(bots: readonly B[], groups: readonly G[], workspaces: readonly W[]): BotSidebarEntry<B, G, W>[] {
   const owners = [
-    ...bots.map((bot) => ({ ...bot, entry: { kind: 'bot' as const, bot } })),
+    ...bots
+      .filter((bot) => !bot.researchProjectRepoId)
+      .map((bot) => ({ ...bot, entry: { kind: 'bot' as const, bot } })),
     ...groups.map((group) => ({ ...group, entry: { kind: 'group' as const, group } }))
   ]
   return getBotHomes(owners, workspaces).map(({ bot: { entry }, home }) =>

@@ -59,6 +59,7 @@ export const hostRepoCatalogRepos = salvagingArray(
   z.looseObject({
     id: z.string(),
     displayName: z.string(),
+    projectMode: salvagedOptional('projectMode', z.enum(['general', 'research'])),
     path: salvagedOptional('path', z.string()),
     badgeColor: salvagedOptional('badgeColor', z.string()),
     repoIcon: salvagedOptional('repoIcon', mobileRepoIconSchema),

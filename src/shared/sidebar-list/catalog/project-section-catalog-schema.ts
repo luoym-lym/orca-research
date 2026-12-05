@@ -39,6 +39,7 @@ const repoSchema = lazyZodSchema(() =>
     displayName: z.string(),
     path: z.string(),
     badgeColor: salvagedOptional('badgeColor', z.string()),
+    projectMode: salvagedOptional('projectMode', z.enum(['general', 'research'])),
     addedAt: salvagedOptional('addedAt', z.number()),
     connectionId: salvagedOptional('connectionId', z.string().nullable()),
     executionHostId: salvagedOptional('executionHostId', hostIdSchema),

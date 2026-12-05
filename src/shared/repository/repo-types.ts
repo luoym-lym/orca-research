@@ -6,7 +6,8 @@ import type { RepoHookSettings } from '../workspace-setup/orca-yaml-hook-types'
 import type { ForkSyncMode } from '../git/remotes/git-fork-sync'
 import type { GitRemoteIdentity } from '../git/remotes/git-remote-identity'
 import type { RepoSourceControlAiOverrides } from '../source-control/ai/settings/source-control-ai-settings-types'
-import type { RepoProjectHostSetupMethod } from '../project/project-types'
+import type { ProjectMode, RepoProjectHostSetupMethod } from '../project/project-types'
+import type { BotAgent } from '../bot-types'
 import type { JiraProjectReference } from '../jira/jira-project-reference'
 import type { OrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
 import type { EditorFormatter } from '../editor/formatting/editor-formatter'
@@ -51,6 +52,9 @@ export type Repo = {
   upstream?: GitHubRepositoryIdentity | null
   addedAt: number
   kind?: RepoKind
+  /** Absent for General projects and projects created before modes were introduced. */
+  projectMode?: ProjectMode
+  researchAssistantAgent?: BotAgent
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string

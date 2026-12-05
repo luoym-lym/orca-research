@@ -6,6 +6,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { readHostDirectory } from '../host-folders/host-directory-read'
+import type { ProjectMode } from '../../../src/shared/project/project-types'
+import type { BotAgent } from '../../../src/shared/bot-types'
 
 // Desktop's budgets for the same calls: an add is a few Git reads, a create runs git init, a clone downloads.
 const ADD_TIMEOUT_MS = 15_000
@@ -95,32 +97,45 @@ export async function checkHostCloneTarget(
     .target
 }
 
-const repoCreateRun = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'repo.create',
-    method: 'repo.create',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    // A refused create answers its reason as data, in English for every client.
-    read: rpcResultVariant(
-      'created-repo',
-      z.union([
-        z.looseObject({ repo: admittedRepo }).transform(({ repo }) => ({ repo, error: null })),
-        z.looseObject({ error: z.string() }).transform(({ error }) => ({ repo: null, error }))
-      ])
-    )
-  })
-)
+function bindRepoCreate(method: 'repo.create' | 'repo.createResearchProject') {
+  return bindDeferredRpcOperation(
+    defineRpcOperation({
+      name: method,
+      method,
+      acceptance: 'require-result-or-throw-message',
+      barrier: 'after-caller-barrier',
+      // A refused create answers its reason as data, in English for every client.
+      read: rpcResultVariant(
+        'created-repo',
+        z.union([
+          z.looseObject({ repo: admittedRepo }).transform(({ repo }) => ({ repo, error: null })),
+          z.looseObject({ error: z.string() }).transform(({ error }) => ({ repo: null, error }))
+        ])
+      )
+    })
+  )
+}
+
+const repoCreateRun = bindRepoCreate('repo.create')
+const repoCreateResearchProjectRun = bindRepoCreate('repo.createResearchProject')
 
 export async function createHostProject(
   client: RpcClient,
   parentPath: string,
-  name: string
+  name: string,
+  projectMode: ProjectMode = 'general',
+  researchAssistantAgent?: BotAgent
 ): Promise<MobileWorkspaceRepo> {
-  const reply = repoCreateRun.interpret(
-    await repoCreateRun.request(
+  const operation = projectMode === 'research' ? repoCreateResearchProjectRun : repoCreateRun
+  const reply = operation.interpret(
+    await operation.request(
       client,
-      { parentPath, name, kind: 'git' },
+      {
+        parentPath,
+        name,
+        kind: 'git',
+        ...(projectMode === 'research' ? { researchAssistantAgent } : {})
+      },
       { timeoutMs: CREATE_TIMEOUT_MS }
     )
   )

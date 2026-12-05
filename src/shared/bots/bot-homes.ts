@@ -9,7 +9,7 @@ import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
 type BotHomeWorkspace = Pick<FolderWorkspace, 'id' | 'connectionId' | 'executionHostId'>
 /** A paired server's bots name that server, not `local`, once the phone has read them. */
-export type BotHomeOwner = Pick<Bot, 'folderWorkspaceId'> & {
+export type BotHomeOwner = Pick<Bot, 'folderWorkspaceId' | 'researchProjectRepoId'> & {
   hostId: ExecutionHostId
   /** A phone reads these loosely, so their types are checked here. */
   sidebarOrder?: unknown

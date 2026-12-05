@@ -1,3 +1,4 @@
+import { isResearchLaunchWorkspace } from '@/lib/workspace/research/research-launch-workspace'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -279,6 +280,9 @@ export function buildAgentLaunchRouteInput(
     agent,
     settings: store.settings,
     preferredSurface: args.preferredSurface,
+    ...(isResearchLaunchWorkspace(store, workspace, executionHostId)
+      ? { researchChatOnly: true }
+      : {}),
     executionHostId,
     hostCapabilities,
     ...(parseExecutionHostId(executionHostId)?.kind === 'runtime'

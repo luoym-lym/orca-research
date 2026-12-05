@@ -4,6 +4,8 @@ import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { ProjectMode } from '../../../shared/project/project-types'
+import { isBotAgent, type BotAgent } from '../../../shared/bot-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import {
@@ -77,12 +79,22 @@ export function registerRepoCreationHandlers(
     'repos:create',
     async (
       _event,
-      args: { parentPath: string; name: string; kind: 'git' | 'folder' }
+      args: {
+        parentPath: string
+        name: string
+        kind: 'git' | 'folder'
+        projectMode?: ProjectMode
+        researchAssistantAgent?: BotAgent
+      }
     ): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
       const parentPath = args.parentPath?.trim() ?? ''
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
+      const researchAssistantAgent = args.researchAssistantAgent
+      if (researchAssistantAgent !== undefined && !isBotAgent(researchAssistantAgent)) {
+        return { error: 'Unknown Research assistant agent.' }
+      }
 
       if (!name) {
         return repoCreateFailure('nameEmpty')
@@ -232,6 +244,9 @@ export function registerRepoCreationHandlers(
         ...detected,
         addedAt: Date.now(),
         kind: repoKind,
+        ...(args.projectMode === 'research'
+          ? { projectMode: args.projectMode, researchAssistantAgent }
+          : {}),
         ...(repoKind === 'git'
           ? {
               externalWorktreeVisibilityLegacy: false,

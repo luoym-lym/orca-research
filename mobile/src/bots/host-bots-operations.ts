@@ -17,6 +17,7 @@ export const phoneBotSchema = z.looseObject({
   // Its handle, in what people type to ask it: `@Orca <folder>`, `bot:<folder>`.
   folder: z.string(),
   folderWorkspaceId: z.string().min(1),
+  researchProjectRepoId: BotSchema.shape.researchProjectRepoId,
   avatar: z.string().nullable(),
   avatarColor: BotSchema.shape.avatarColor,
   // A newer host's outfit this phone doesn't draw reads as none.
@@ -62,7 +63,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt'>>
+  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'researchProjectRepoId'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })

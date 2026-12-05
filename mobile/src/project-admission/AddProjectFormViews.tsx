@@ -7,7 +7,8 @@ import { TextField } from '../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import { IndeterminateProgressBar } from '../components/feedback/IndeterminateProgressBar'
 import { MobileStateView } from '../components/feedback/MobileStateView'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
 import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
@@ -18,6 +19,11 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
+import type { ProjectMode } from '../../../src/shared/project/project-types'
+import { admissionErrorMessage } from './project-admission-operations'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
+import { ResearchAssistantAgentField } from './ResearchAssistantAgentField'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -247,6 +253,24 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
           style={fieldStyles.line}
         />
       </ListGroup>
+      <SectionHeader title={t('projectAdmission.projectMode', 'Project mode')} />
+      <MobileSegmentedControl<ProjectMode>
+        segments={[
+          { value: 'general', label: t('projectAdmission.generalMode', 'General') },
+          { value: 'research', label: t('projectAdmission.researchMode', 'Research') }
+        ]}
+        selected={form.mode}
+        onSelect={form.setMode}
+        disabled={form.creating}
+        fill
+        onSheet
+        style={styles.mode}
+      />
+      {form.mode === 'research' && (
+        <ListGroup style={styles.group}>
+          <ResearchAssistantAgentField form={form} hostLabel={flow.host?.label ?? ''} />
+        </ListGroup>
+      )}
       <ListGroup style={styles.group}>
         <ListRow
           key="in"
@@ -259,8 +283,17 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
       </ListGroup>
       {flow.placesError ? (
         <SettingsNote error>{flow.placesError}</SettingsNote>
-      ) : form.error ? (
-        <SettingsNote error>{form.error}</SettingsNote>
+      ) : form.error !== null ? (
+        <SettingsNote error>
+          {form.mode === 'research' &&
+          form.error instanceof RpcRefusedError &&
+          isMobileMethodUnavailableError(form.error.code, form.error.message)
+            ? t(
+                'projectAdmission.researchModeUnavailable',
+                'Update Orca on this host to create a Research project.'
+              )
+            : admissionErrorMessage(form.error)}
+        </SettingsNote>
       ) : createPath ? (
         <SettingsNote>
           {t('projectAdmission.createsWithGit', 'Creates {{path}} with Git.', {
@@ -274,6 +307,7 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
 
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { marginTop: spacing.lg },
+  mode: { marginHorizontal: spacing.lg },
   // New workspace's loading drawer: a 96 pt body with the bar and its caption centred.
   progress: { height: 96, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   caption: {

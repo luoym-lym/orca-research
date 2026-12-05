@@ -8818,6 +8818,11 @@
     "selectFolder": "选择文件夹"
   },
   "projectAdmission": {
+    "assistantOpenFailed": "无法打开研究助手。",
+    "projectMode": "项目模式",
+    "generalMode": "通用",
+    "researchMode": "研究",
+    "researchModeUnavailable": "请更新此主机上的 Orca，再创建研究项目。",
     "openFolder": "打开文件夹",
     "cloneFromUrl": "从 URL 克隆",
     "newRepository": "新建仓库",

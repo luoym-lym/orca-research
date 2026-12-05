@@ -11,6 +11,9 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { isResearchLaunchScope } from '../../../../agent-launch/research-launch-scope'
+import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -22,17 +25,26 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
  * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
 async function agentLaunchTarget(
   params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
-): Promise<AgentLaunchTarget> {
+  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope' | 'showRepo' | 'bots'>
+): Promise<{ target: AgentLaunchTarget; researchChatOnly: boolean }> {
   if (params.target.kind !== 'existing') {
-    return { kind: params.target.kind, create: { ...params.target.create } }
+    return {
+      target: { kind: params.target.kind, create: { ...params.target.create } },
+      researchChatOnly:
+        params.target.kind === 'create-worktree' &&
+        (await runtime.showRepo(worktreeCreateRepoSelector(params.target.create))).projectMode ===
+          'research'
+    }
   }
   const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
   return {
-    kind: 'existing',
-    worktree: workspace.id,
-    workspacePath: workspace.path,
-    connectionId: workspace.connectionId
+    target: {
+      kind: 'existing',
+      worktree: workspace.id,
+      workspacePath: workspace.path,
+      connectionId: workspace.connectionId
+    },
+    researchChatOnly: isResearchLaunchScope(runtime, workspace)
   }
 }
 
@@ -43,9 +55,13 @@ async function agentLaunchIntent(
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const { target, researchChatOnly } = await agentLaunchTarget(params, runtime)
+  if (researchChatOnly && params.reuseTerminal) {
+    throw new AgentLaunchSurfaceUnavailableError('Research projects use Chat for agents.')
+  }
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target,
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
@@ -60,7 +76,11 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(researchChatOnly
+      ? { surface: 'chat' as const, researchChatOnly: true as const }
+      : params.surface
+        ? { surface: params.surface }
+        : {})
   }
 }
 
@@ -119,7 +139,8 @@ export async function resolveUnlaunchedIntent(
             phase: 'before-effects',
             agent: intent.agent,
             workspacePath: intent.target.workspacePath,
-            cwd: intent.cwd
+            cwd: intent.cwd,
+            researchChatOnly: intent.researchChatOnly
           }
         )
       : preflight

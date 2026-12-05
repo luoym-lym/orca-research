@@ -20,6 +20,7 @@ export function resolveAgentMenuSelection(input: {
   agent: TuiAgent | null
   surface?: AgentLaunchSurface
   preferredSurface?: 'chat'
+  chatOnly?: boolean
   settings: NewTabAgentMenuSettings | null | undefined
   executionHostId?: ExecutionHostId
   inventoryReady: boolean
@@ -27,6 +28,7 @@ export function resolveAgentMenuSelection(input: {
   cliMissing?: boolean
   answer: HostChatAnswer
   chatPending: boolean
+  terminalPending?: boolean
   plain: boolean
 }): {
   ready: boolean
@@ -37,9 +39,14 @@ export function resolveAgentMenuSelection(input: {
 } {
   const { agent, surface, answer } = input
   if (agent === null) {
-    return { ready: true, cli: false }
+    return {
+      ready: true,
+      cli: false,
+      ...(input.terminalPending !== undefined ? { terminalWaiting: false } : {})
+    }
   }
   const wantsChat =
+    input.chatOnly ||
     surface === 'chat' ||
     (surface !== 'terminal' &&
       (input.preferredSurface === 'chat' || nativeChatPreferenceFor(input.settings, agent)))
@@ -49,9 +56,15 @@ export function resolveAgentMenuSelection(input: {
     (wantsChat && canBeChat && input.chatPending)
   const route =
     wantsChat && !pending && answer === 'yes' ? 'structured-native-chat' : 'terminal-tui'
+  const ready =
+    input.inventoryReady &&
+    !pending &&
+    !((input.cliMissing || input.chatOnly) && route === 'terminal-tui')
+  const terminalWaiting = ready && !!input.terminalPending && route === 'terminal-tui'
   return {
-    ready: input.inventoryReady && !pending && !(input.cliMissing && route === 'terminal-tui'),
-    cli: !pending && !input.plain && route === 'terminal-tui',
+    ready: ready && !terminalWaiting,
+    ...(input.terminalPending !== undefined ? { terminalWaiting } : {}),
+    cli: !pending && !input.plain && !input.chatOnly && route === 'terminal-tui',
     choice: {
       agent,
       route,

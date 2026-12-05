@@ -1,3 +1,4 @@
+import { isResearchLaunchScope } from '../../../../agent-launch/research-launch-scope'
 /** Publish a stable-id tab before cold admission/spawn for replay-safe launches; its pane waits for the launch.
  * Best-effort only: unresolved workspace, chat default, absent layout owner or occupied pane falls back to publication at spawn.
  * After restart the pane behaves as an ordinary pane. */
@@ -138,6 +139,9 @@ export async function publishAgentLaunchTabEarly(
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
+    return null
+  }
+  if (isResearchLaunchScope(runtime, workspace)) {
     return null
   }
   const settings = readAgentLaunchModeSettings(runtime, params)

@@ -3,12 +3,27 @@ import { ChevronDown, GitBranch, Loader2 } from 'lucide-react'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { cn } from '@/lib/class-names'
 import {
   CreateProjectLocationField,
   CreateProjectParentBrowser
 } from '../create/CreateProjectLocationField'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ProjectMode } from '../../../../../../shared/project/project-types'
+import { isBotAgent, type BotAgent } from '../../../../../../shared/bot-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useResearchAssistantAgentMenu } from '../create/use-research-assistant-agent-menu'
 import {
   formatCreateProjectParentSummary,
   joinCreateProjectPath,
@@ -19,6 +34,7 @@ const CREATE_PROJECT_NAME_PLACEHOLDER = 'project-name'
 
 type CreateStepProps = {
   createName: string
+  createMode: ProjectMode
   createParent: string
   createError: string | null
   isCreating: boolean
@@ -33,13 +49,15 @@ type CreateStepProps = {
   /** A WSL host's Windows drive refusal for the parent folder. */
   notice?: ReactNode
   onNameChange: (value: string) => void
+  onModeChange: (mode: ProjectMode) => void
   onParentChange: (value: string) => void
   onPickParent: () => void
-  onCreate: () => void
+  onCreate: (agent?: BotAgent) => void
 }
 
 export function CreateStep({
   createName,
+  createMode,
   createParent,
   createError,
   isCreating,
@@ -52,6 +70,7 @@ export function CreateStep({
   submitDisabled = false,
   notice,
   onNameChange,
+  onModeChange,
   onParentChange,
   onPickParent,
   onCreate
@@ -60,6 +79,14 @@ export function CreateStep({
   const [browsingParent, setBrowsingParent] = useState(false)
   // Remote hosts need typed paths; expose Location so creation does not appear blocked.
   const [advancedOpen, setAdvancedOpen] = useState(manualParentEntry)
+  const hostId = runtimeEnvironmentId
+    ? toRuntimeExecutionHostId(runtimeEnvironmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const research = createMode === 'research'
+  const { model, agent, setAgent } = useResearchAssistantAgentMenu(
+    hostId,
+    research && !submitDisabled
+  )
 
   // Unknown probe results must not block creation; require a confirmed Git miss.
   const canSubmit =
@@ -155,6 +182,49 @@ export function CreateStep({
             spellCheck={false}
           />
         </div>
+        <div className="space-y-1">
+          <label
+            htmlFor="create-project-mode"
+            className="text-[11px] font-medium text-muted-foreground block"
+          >
+            {t('auto.components.sidebar.AddRepoCreateStep.projectMode', 'Project mode')}
+          </label>
+          <Select
+            value={createMode}
+            onValueChange={(mode) => onModeChange(mode === 'research' ? 'research' : 'general')}
+            disabled={isCreating}
+          >
+            <SelectTrigger id="create-project-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="general">
+                {t('auto.components.sidebar.AddRepoCreateStep.generalMode', 'General')}
+              </SelectItem>
+              <SelectItem value="research">
+                {t('auto.components.sidebar.AddRepoCreateStep.researchMode', 'Research')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {research && (
+          <div className="min-w-0 space-y-1">
+            <div className="text-[11px] font-medium text-muted-foreground">
+              {t('bots.new.agent', 'Agent')}
+            </div>
+            <AgentLaunchPicker
+              model={model}
+              agent={agent ?? null}
+              setupDisabled
+              disabled={isCreating || submitDisabled}
+              onPick={(picked) => {
+                if (isBotAgent(picked)) {
+                  setAgent(picked)
+                }
+              }}
+            />
+          </div>
+        )}
         <div className="min-w-0 rounded-md border border-border bg-muted/30">
           <button
             type="button"
@@ -244,7 +314,12 @@ export function CreateStep({
           </p>
         )}
 
-        <Button onClick={onCreate} disabled={!canSubmit} size="lg" className="w-full">
+        <Button
+          onClick={() => onCreate(research ? agent : undefined)}
+          disabled={!canSubmit}
+          size="lg"
+          className="w-full"
+        >
           {isCreating
             ? t('auto.components.sidebar.AddRepoCreateStep.85085d74d2', 'Creating…')
             : t('auto.components.sidebar.AddRepoCreateStep.45b7c26034', 'Create project')}

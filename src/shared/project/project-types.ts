@@ -14,12 +14,15 @@ export type ProjectProviderIdentity = {
   host?: string
 }
 
+export type ProjectMode = 'general' | 'research'
+
 export type Project = {
   id: string
   displayName: string
   badgeColor: string
   repoIcon?: RepoIcon | null
   kind?: RepoKind
+  mode?: ProjectMode
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */

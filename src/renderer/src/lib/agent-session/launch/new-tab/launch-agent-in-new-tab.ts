@@ -1,4 +1,8 @@
-import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
+import {
+  refuseAgentTabLaunch,
+  refuseResearchTerminalAgentTab,
+  refuseUnavailableAgentTabLaunch
+} from './launch-agent-tab-refusal'
 import {
   launchNewTabPromptThroughHost,
   newTabPromptLaunchesThroughHost
@@ -26,10 +30,10 @@ import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-se
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   agentTabLaunchStore,
+  isResearchAgentTabLaunch,
   resolveAgentLaunchExecutionContext
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
-import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
@@ -82,6 +86,7 @@ function openAgentInNewTab(
     activate
   } = args
   const store = agentTabLaunchStore(useAppStore.getState(), args)
+  const researchChatOnly = isResearchAgentTabLaunch(store, args)
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
@@ -121,7 +126,8 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
-      ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
+      chatOnly: researchChatOnly,
+      onHostDeclined: args.onStructuredHostDeclined,
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
         launchAgentInNewTabWithOutcome(
@@ -143,6 +149,10 @@ function openAgentInNewTab(
       return null
     }
     return structured
+  }
+
+  if (researchChatOnly) {
+    return refuseResearchTerminalAgentTab(args, notifyFailure)
   }
 
   const executionContext = resolveAgentLaunchExecutionContext(store, {

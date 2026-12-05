@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
 import { useServerSshProjects } from '../host-selection/use-server-ssh-projects'
@@ -7,6 +7,7 @@ import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
+import type { ProjectMode } from '../../../../../../shared/project/project-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   SshConnectionState,
@@ -45,6 +46,7 @@ type AddRepoDialogStepContentProps = {
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
+  createMode: ProjectMode
   createParent: string
   createError: string | null
   isCreating: boolean
@@ -79,9 +81,10 @@ type AddRepoDialogStepContentProps = {
   onImportNestedRepos: (mode: 'group' | 'separate') => void
   onOpenNestedRootFolder: () => void
   onCreateNameChange: (name: string) => void
+  onCreateModeChange: (mode: ProjectMode) => void
   onCreateParentChange: (parent: string) => void
   onPickCreateParent: () => void
-  onCreate: () => void
+  onCreate: ComponentProps<typeof CreateStep>['onCreate']
 }
 
 export function AddRepoDialogStepContent({
@@ -113,6 +116,7 @@ export function AddRepoDialogStepContent({
   nestedSelectedPaths,
   nestedGroupName,
   createName,
+  createMode,
   createParent,
   createError,
   isCreating,
@@ -146,6 +150,7 @@ export function AddRepoDialogStepContent({
   onImportNestedRepos,
   onOpenNestedRootFolder,
   onCreateNameChange,
+  onCreateModeChange,
   onCreateParentChange,
   onPickCreateParent,
   onCreate
@@ -258,6 +263,7 @@ export function AddRepoDialogStepContent({
     return (
       <CreateStep
         createName={createName}
+        createMode={createMode}
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
@@ -268,6 +274,7 @@ export function AddRepoDialogStepContent({
         manualParentEntry={manualCreateParentEntry}
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         onNameChange={onCreateNameChange}
+        onModeChange={onCreateModeChange}
         onParentChange={onCreateParentChange}
         onPickParent={onPickCreateParent}
         onCreate={onCreate}

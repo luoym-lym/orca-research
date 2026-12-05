@@ -51,6 +51,7 @@ import {
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { Translate } from '@/i18n/use-translate'
+import { ResearchAssistantRow } from './ResearchAssistantRow'
 
 export function renderWorktreeSectionHeaderRow(
   args: {
@@ -163,11 +164,12 @@ export function renderWorktreeSectionHeaderRow(
     : null
   const collapseKey = row.collapseKey ?? row.key
   const isHeaderCollapsed = ctx.collapsedGroups.has(collapseKey)
+  const researchRepo = isRepoHeader && row.repo?.projectMode === 'research' ? row.repo : null
   const toggleHeader = (event: React.MouseEvent | React.KeyboardEvent): void =>
     toggleSectionHeaderCollapse(event, collapseKey, ctx)
   // Why: repo/project/status/pinned share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance =
-    row.count > 0 &&
+    (row.count > 0 || researchRepo !== null) &&
     (isRepoHeader || isProjectGroupHeader || headerWorkspaceStatus !== null || isPinnedHeader)
   return (
     <div
@@ -404,6 +406,9 @@ export function renderWorktreeSectionHeaderRow(
           </ProjectHeaderActions>
         </div>
       </ProjectHeaderHostTooltip>
+      {researchRepo && !isHeaderCollapsed ? (
+        <ResearchAssistantRow repo={researchRepo} depth={row.projectGroupDepth ?? 0} />
+      ) : null}
     </div>
   )
 }

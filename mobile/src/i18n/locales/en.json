@@ -8881,6 +8881,11 @@
     "selectFolder": "Select folder"
   },
   "projectAdmission": {
+    "assistantOpenFailed": "Could not open the research assistant.",
+    "projectMode": "Project mode",
+    "generalMode": "General",
+    "researchMode": "Research",
+    "researchModeUnavailable": "Update Orca on this host to create a Research project.",
     "openFolder": "Open folder",
     "cloneFromUrl": "Clone from URL",
     "newRepository": "New repository",

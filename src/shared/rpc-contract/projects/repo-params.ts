@@ -1,6 +1,7 @@
 import { WorkspaceHookSettingsSchema } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { BOT_AGENTS } from '../../bot-types'
 
 // Opt-in: a caller holding afterSnapshotId's repos gets `unchanged`; older hosts take no params and ignore it.
 export const RepoList = lazyZodSchema(() =>
@@ -31,6 +32,14 @@ export const RepoCreate = lazyZodSchema(() =>
     name: requiredString('Missing repo name'),
     kind: z.enum(['git', 'folder']).optional()
   })
+)
+
+export const RepoCreateResearchProject = lazyZodSchema(() =>
+  RepoCreate.extend({ researchAssistantAgent: z.enum(BOT_AGENTS).optional() })
+)
+
+export const RepoResearchAssistant = lazyZodSchema(() =>
+  z.object({ repoId: requiredString('Missing repo id') })
 )
 
 export const RepoClone = lazyZodSchema(() =>

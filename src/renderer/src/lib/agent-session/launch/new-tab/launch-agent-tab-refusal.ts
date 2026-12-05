@@ -5,6 +5,16 @@ import {
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
+
+export function refuseResearchTerminalAgentTab(
+  args: LaunchAgentInNewTabArgs,
+  notifyFailure: boolean
+): AgentTabLaunchOutcome {
+  const message = translate('research.chatRequired', 'Research projects use Chat for agents.')
+  return refuseAgentTabLaunch(args, message, () => toast.error(message), notifyFailure)
+}
 
 /** One owner presents a refusal: the caller's visible surface, or the launch action's toast. */
 export function refuseAgentTabLaunch(

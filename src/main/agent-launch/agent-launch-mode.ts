@@ -91,6 +91,7 @@ export function decideAgentLaunchMode(args: {
   surface?: AgentLaunchSurface
   /** Prefer a chat whatever the settings say, falling back (never refusing) where none can run. */
   chatLineage?: boolean
+  researchChatOnly?: true
   vocabulary?: AgentLaunchModeVocabulary
 }): AgentLaunchModeReceipt {
   const { placement, settings, surface } = args
@@ -110,7 +111,8 @@ export function decideAgentLaunchMode(args: {
   const blocked = (reason: AgentLaunchDowngradeReason): AgentLaunchModeReceipt =>
     unavailableLaunchMode(reason, vocabulary, preference, {
       agent,
-      phase: 'before-effects'
+      phase: 'before-effects',
+      researchChatOnly: args.researchChatOnly
     })
   if (
     args.terminalOnly ||
@@ -262,6 +264,7 @@ export type AgentLaunchModeSettlement = {
   agent?: TuiAgent
   workspacePath?: string
   cwd?: string
+  researchChatOnly?: true
 }
 
 function launchCwdRelation(placement: Pick<AgentLaunchModePlacement, 'cwd' | 'workspacePath'>) {
@@ -282,9 +285,13 @@ function unavailableLaunchMode(
   conclusive = true,
   detailOverride?: string
 ): AgentLaunchModeReceipt {
-  if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
+  if (
+    context?.researchChatOnly ||
+    (preference === 'requested' && conclusive && context?.phase === 'before-effects')
+  ) {
+    const terminalHint = context.researchChatOnly ? '' : ' Start it in a terminal instead.'
     throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
+      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}.${terminalHint}`,
       reason
     )
   }

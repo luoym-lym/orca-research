@@ -164,15 +164,26 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      return botSessionInstructions(
+      const instructions = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills
       )
+      const project = bot?.researchProjectRepoId
+        ? deps
+            .store()
+            .getRepos()
+            .find(
+              (repo) => repo.id === bot.researchProjectRepoId && repo.projectMode === 'research'
+            )
+        : undefined
+      return instructions && project
+        ? `${instructions}\n\nYou are this Research project's assistant. Its project folder is ${JSON.stringify(project.path)}. Use that folder for the owner's project material and keep your own bot files in your home.`
+        : instructions
     },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {

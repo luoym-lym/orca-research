@@ -122,6 +122,7 @@ export function NewBotRunsOnRow(props: {
 /** Agent: the chosen agent, which opens the computer's choices; null when the computer has none. */
 export function NewBotAgentRow(props: {
   agent: BotAgent | null
+  disabled?: boolean
   /** The computer hasn't said which agents it has yet: the row waits, as the desktop's picker does. */
   loading: boolean
   onPick: () => void
@@ -138,6 +139,7 @@ export function NewBotAgentRow(props: {
         props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
       }
       navigates={agent !== null}
+      disabled={props.disabled}
       busy={props.loading}
       {...(agent ? { onPress: props.onPick } : {})}
     />

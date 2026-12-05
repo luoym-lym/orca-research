@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectMode } from '../../../../src/shared/project/project-types'
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import type {
@@ -84,6 +85,7 @@ export type FilterState = WorkspaceRowFilters
 // Catalog repo or fallback from a workspace row.
 // repoIcon stays unread wire data until drawn (readMobileRepoIcon).
 export type SectionRepo = ProjectSectionRepo & {
+  projectMode?: ProjectMode
   badgeColor?: string
   repoIcon?: unknown
   projectGroupId?: string | null

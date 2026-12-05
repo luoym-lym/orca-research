@@ -109,10 +109,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   )
   const {
     createName,
+    createMode,
     createParent,
     createError,
     isCreating,
     setCreateName,
+    setCreateMode,
     setCreateParent,
     setCreateError,
     resetCreateState,
@@ -328,6 +330,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedSelectedPaths={nestedSelectedPaths}
         nestedGroupName={nestedGroupName}
         createName={createName}
+        createMode={createMode}
         createParent={createParent}
         createError={createError}
         isCreating={isCreating}
@@ -391,6 +394,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
           setCreateName(value)
           setCreateError(null)
         }}
+        onCreateModeChange={setCreateMode}
         onCreateParentChange={(value) => {
           markCreateParentTouched(value)
           setCreateParent(value)

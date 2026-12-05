@@ -15,7 +15,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
-type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
+type BotHome = Pick<Bot, 'folderWorkspaceId' | 'researchProjectRepoId'> & BotOnHost
 
 /** Why the open stopped, as the toast's one body line: the Home lives on the bot's host. */
 function homeDidNotLoad(): string {
@@ -25,6 +25,7 @@ function homeDidNotLoad(): string {
 function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorkspaceWithOutcome> {
   return activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
     executionHostId: bot.hostId,
+    ...(bot.researchProjectRepoId ? { providesInitialSurface: true } : {}),
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
     revealInSidebar: false
   })
@@ -41,7 +42,7 @@ async function admitServerBotHome(
   if (intent.moved()) {
     return 'stale'
   }
-  if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+  if (bot.hostId === LOCAL_EXECUTION_HOST_ID && !bot.researchProjectRepoId) {
     return 'opened'
   }
   let outcome = admitHome(bot)

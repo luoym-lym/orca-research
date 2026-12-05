@@ -285,12 +285,13 @@ export function planAgentSessionLaunch(
   request: AgentSessionLaunchRequest
 ): AgentSessionLaunchPlan {
   const input = buildAgentLaunchRouteInput(store, request)
-  const route = request.requestedSurface
-    ? request.requestedSurface === 'chat'
+  const requestedSurface = input.researchChatOnly ? 'chat' : request.requestedSurface
+  const route = requestedSurface
+    ? requestedSurface === 'chat'
       ? 'structured-native-chat'
       : 'terminal-tui'
     : resolveAgentLaunchRoute(input)
-  if (!request.requestedSurface) {
+  if (!requestedSurface) {
     reportStructuredLaunchDowngrade(store, input, route)
   }
   const executionHostId =
@@ -299,7 +300,7 @@ export function planAgentSessionLaunch(
       : undefined
   return adoptAgentSessionLaunchVerdict({
     route,
-    ...(request.requestedSurface ? { requestedSurface: request.requestedSurface } : {}),
+    ...(requestedSurface ? { requestedSurface } : {}),
     requestId: request.requestId,
     agent: request.agent,
     ...(executionHostId ? { executionHostId } : {}),

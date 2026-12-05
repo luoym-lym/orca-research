@@ -7546,6 +7546,10 @@
           "046751dbfb": "Add this folder as a separate Orca project."
         },
         "AddRepoCreateStep": {
+          "projectMode": "Project mode",
+          "generalMode": "General",
+          "researchMode": "Research",
+          "researchModeUnavailable": "Update Orca on this host to create a Research project.",
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Name",
           "11fd2a7db8": "Git repository",
@@ -28151,6 +28155,10 @@
   "wslDistroHold": {
     "terminalStopped": "The WSL distro {{distro}} is stopped, so Orca didn't start this terminal. Start the distro, then try again.",
     "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
+  },
+  "research": {
+    "assistantOpenFailed": "Could not open the research assistant.",
+    "chatRequired": "Research projects use Chat for agents."
   },
   "bots": {
     "row": {

@@ -6,11 +6,11 @@ import {
   requireStoredBot
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
-import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import { type Bot, botFolderName } from '../../shared/bot-types'
-import { assertBotNameFree, freeBotName } from './bot-free-name'
+import { type Bot, type BotAgent, botFolderName } from '../../shared/bot-types'
+import { RESEARCH_ASSISTANT_NAME } from '../../shared/project/research-assistant'
+import { assertBotNameFree } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import {
@@ -19,9 +19,6 @@ import {
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { proposalSoul } from '../../shared/bots/bot-proposal'
-import { botTemplate } from '../../shared/bots/bot-templates'
-import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
@@ -34,7 +31,7 @@ import {
   writeBotAvatarImage
 } from './bot-avatar-revision'
 import { makeBotsHome } from './bot-home-workspace'
-import { newBotRecord } from './bot-new-record'
+import { makeBot } from './bot-create-home-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 
 /** Where a new bot came from, kept on its record. */
@@ -151,58 +148,51 @@ export class BotController {
   create(input: BotCreateParams, origin?: BotOrigin): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const bot = await this.makeBot(store, input, origin)
-      store.saveBot(bot)
-      await persistBotStore(store)
-      this.deps.notifyBotsWritten(true)
-      return bot
+      const bot = await makeBot(this.deps, store, input, origin)
+      return this.saveNewBot(store, bot)
     })
+  }
+
+  ensureResearchAssistant(repoId: string, chooseAgent: () => Promise<BotAgent>): Promise<Bot> {
+    return this.serialize(async () => {
+      const runtimeStore = this.deps.getStore()
+      const repo = runtimeStore?.getRepo(repoId)
+      if (repo?.projectMode !== 'research') {
+        throw new Error('research_project_not_found')
+      }
+      const store = requireBotStore(runtimeStore)
+      const existing = store.getBots().find((bot) => bot.researchProjectRepoId === repoId)
+      if (existing) {
+        await persistBotStore(store)
+        return existing
+      }
+      const agent = repo.researchAssistantAgent ?? (await chooseAgent())
+      if (runtimeStore?.getRepo(repoId)?.projectMode !== 'research') {
+        throw new Error('research_project_not_found')
+      }
+      return this.saveNewBot(
+        store,
+        await makeBot(this.deps, store, { name: RESEARCH_ASSISTANT_NAME, agent }, {}, repoId)
+      )
+    })
+  }
+
+  private async saveNewBot(store: BotStore, bot: Bot): Promise<Bot> {
+    store.saveBot(bot)
+    await persistBotStore(store)
+    this.deps.notifyBotsWritten(true)
+    return bot
   }
 
   /** One bot per offer card, with any `install` (a template's package) in the same step; see bot-offer-creation. */
   readonly createFromOffer = botOfferCreation<BotStore, BotOrigin>({
     queue: (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
-    makeBot: (store, input, origin) => this.makeBot(store, input, origin),
+    makeBot: (store, input, origin) => makeBot(this.deps, store, input, origin),
     saved: async (store) => {
       await persistBotStore(store)
       this.deps.notifyBotsWritten(true)
     }
   })
-
-  /** The new bot with its home written, not yet saved; run inside the queue. */
-  private async makeBot(
-    store: BotStore,
-    input: BotCreateParams,
-    origin: BotOrigin = {}
-  ): Promise<Bot> {
-    const name = freeBotName(store.getBots(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
-    const bot: Bot = {
-      ...draft,
-      ...(await makeBotsHome(
-        this.deps,
-        store,
-        templateBotFolderName(name, botTemplate(origin.templateId), input.templateNameShown),
-        name,
-        draft.agent,
-        (path, folder) =>
-          writeBotHome(
-            this.deps.filesystem,
-            path,
-            { ...draft, folder, folderWorkspaceId: '' },
-            input.seed ? proposalSoul(name, input.seed) : undefined
-          )
-      ))
-    }
-    const reply = input.importFrom?.reply?.trim()
-    if (reply) {
-      // The old bot's own words: read as data by the import, never sent as a turn.
-      const home = botHomeFolder(bot, this.deps.botsRoot())
-      await this.deps.filesystem.makeDirectory(join(home, 'import'))
-      await this.deps.filesystem.writeText(join(home, BOT_IMPORT_REPLY_FILE), `${reply}\n`)
-    }
-    return bot
-  }
 
   /** A hidden home for a bot group, made as a bot's is: `<bots root>/group-<slug>` in Bots. */
   createGroupHome(name: string, agent: Bot['agent']) {
@@ -236,7 +226,13 @@ export class BotController {
             ? knownBotPicture(home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBots(), updates.name, botId)
+        assertBotNameFree(
+          store
+            .getBots()
+            .filter((entry) => entry.researchProjectRepoId === bot.researchProjectRepoId),
+          updates.name,
+          botId
+        )
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
