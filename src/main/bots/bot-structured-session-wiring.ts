@@ -23,6 +23,8 @@ import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES } from './bot-preamble'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
+import { researchAssistantSessionNote } from './research-assistant-dispatch'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -181,8 +183,8 @@ export function botStructuredSessionWiring(deps: {
               (repo) => repo.id === bot.researchProjectRepoId && repo.projectMode === 'research'
             )
         : undefined
-      return instructions && project
-        ? `${instructions}\n\nYou are this Research project's assistant. Its project folder is ${JSON.stringify(project.path)}. Use that folder for the owner's project material and keep your own bot files in your home.`
+      return instructions && project && bot
+        ? `${instructions}\n\n${researchAssistantSessionNote(project, bot.agent, folderWorkspaceKey(bot.folderWorkspaceId))}`
         : instructions
     },
     // The agent turned its roots down after launch: its next turn gets the list.

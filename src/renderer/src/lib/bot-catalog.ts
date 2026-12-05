@@ -315,6 +315,8 @@ export async function deleteBot(
 export function openBotHome(bot: Bot): boolean {
   const opened = activateAndRevealFolderWorkspace(bot.folderWorkspaceId, {
     executionHostId: bot.hostId,
+    // A Research assistant's home stays chat-only; seeding a shell here is a launch the project refuses.
+    ...(bot.researchProjectRepoId ? { providesInitialSurface: true } : {}),
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
     revealInSidebar: false
   })

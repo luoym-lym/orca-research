@@ -39,6 +39,8 @@ import { ListRow } from '../../components/list/ListGroup'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { RESEARCH_ASSISTANT_NAME } from '../../../../src/shared/project/research-assistant'
 import { useOpenResearchAssistant } from '../workspace-actions/use-open-research-assistant'
+import { researchAssistantNameKey, useResearchAssistantNames } from '../../bots/host-bot-store'
+import { hostBotsKey } from '../../bots/host-bots-read'
 
 export function HostWorkspaceList({
   controller,
@@ -93,6 +95,7 @@ export function HostWorkspaceList({
   // Notices and action errors are one-line toasts, not banners stacked over the title. A sheet
   // over the list would hide one, so it shows once the sheets close, then clears itself.
   const { actionError, serverNotice, setActionError, setServerNotice } = state
+  const assistantNames = useResearchAssistantNames()
   const openResearchAssistant = useOpenResearchAssistant({
     client: controller.client,
     hostCapabilities: controller.hostCapabilities,
@@ -200,7 +203,16 @@ export function HostWorkspaceList({
             />
             {research && !collapsedGroups.has(collapseKey) ? (
               <ListRow
-                title={RESEARCH_ASSISTANT_NAME}
+                title={
+                  (hostId
+                    ? assistantNames.get(
+                        researchAssistantNameKey(
+                          hostBotsKey(hostId, getRepoExecutionHostId(research)),
+                          research.id
+                        )
+                      )
+                    : undefined) ?? RESEARCH_ASSISTANT_NAME
+                }
                 leading={<Bot size={16} color={colors.textSecondary} />}
                 disabled={!statusLive || isReadOnly}
                 onPress={() =>
@@ -222,7 +234,9 @@ export function HostWorkspaceList({
       bots,
       colors.textSecondary,
       isReadOnly,
+      hostId,
       openResearchAssistant,
+      assistantNames,
       statusLive
     ]
   )

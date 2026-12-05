@@ -104,6 +104,16 @@ describe('BotController', () => {
     expect(retry.id).toBe(paper.id)
     expect(survey.id).not.toBe(paper.id)
     expect(survey.folderWorkspaceId).not.toBe(paper.folderWorkspaceId)
+    const paperHome = store
+      .getFolderWorkspaces()
+      .find((entry) => entry.id === paper.folderWorkspaceId)
+    const surveyHome = store
+      .getFolderWorkspaces()
+      .find((entry) => entry.id === survey.folderWorkspaceId)
+    expect(paperHome?.folderPath).toBe(paperProject.repo.path)
+    expect(surveyHome?.folderPath).toBe(surveyProject.repo.path)
+    expect(existsSync(join(paperProject.repo.path, 'SOUL.md'))).toBe(true)
+    expect(existsSync(join(botsRootFolder(), paper.folder))).toBe(false)
     await closeTestStores()
     store = createStore()
     expect(

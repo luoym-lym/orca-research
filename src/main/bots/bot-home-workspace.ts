@@ -1,4 +1,5 @@
 import type { Bot } from '../../shared/bot-types'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
 import { botHomeFolder, isBotsProjectGroup } from './bot-home'
@@ -45,6 +46,36 @@ function botsGroupId(store: HomeStore, botsRoot: string): string {
       createdFrom: 'manual'
     })
   ).id
+}
+
+/** The assistant's one workspace: the project directory itself. Never a second folder. */
+export async function bindResearchProjectWorkspace(
+  deps: Pick<BotControllerDependencies, 'botsRoot' | 'createFolderWorkspace'>,
+  store: HomeStore &
+    Pick<RuntimeStore, 'getFolderWorkspaces' | 'getBots'> & {
+      getBots: () => readonly Pick<Bot, 'folderWorkspaceId'>[]
+    },
+  projectPath: string,
+  name: string,
+  agent: Bot['agent']
+): Promise<string> {
+  const normalized = normalizeRuntimePathForComparison(projectPath)
+  const existing = (store.getFolderWorkspaces?.() ?? []).find(
+    (entry) => normalizeRuntimePathForComparison(entry.folderPath) === normalized
+  )
+  if (existing) {
+    if (store.getBots().some((bot) => bot.folderWorkspaceId === existing.id)) {
+      throw new Error('research_folder_bound')
+    }
+    return existing.id
+  }
+  const workspace = await deps.createFolderWorkspace({
+    projectGroupId: botsGroupId(store, deps.botsRoot()),
+    name,
+    folderPath: projectPath,
+    createdWithAgent: agent
+  })
+  return workspace.id
 }
 
 /** A folder already on disk may be a kept or another profile's bot, so it is never reused. */
