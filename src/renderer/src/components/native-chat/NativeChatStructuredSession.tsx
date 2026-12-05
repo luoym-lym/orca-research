@@ -28,6 +28,7 @@ import type { NativeChatOptionPickerRequest } from '@/components/native-chat/ses
 import { useNativeChatFileLinkContext } from './links/actions/use-native-chat-file-link-context'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useBotChatOwner } from '../bots/use-bot-chat-identity'
+import { ResearchHandoffProvider } from './tools/tasks/dock/research-handoff'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
@@ -255,7 +256,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               )}
               <NativeChatWorkerAutoCloseBanner pane={props} />
               <NativeChatDockTranscript>
-                <NativeChatWorkerChipHost chip={subagents.chip}>
+                <NativeChatWorkerChipHost
+                  chip={
+                    <ResearchHandoffProvider enabled={pageBot?.researchProjectRepoId !== undefined}>
+                      {subagents.chip}
+                    </ResearchHandoffProvider>
+                  }
+                >
                   <NativeChatContextClearFade
                     clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
                     overlay={

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockFeedLossesContext, workerDockCanStop } from './worker-dock-stop-check'
+import { useResearchHandoff } from './research-handoff'
 
 type Press = {
   row: WorkerDockRowView
@@ -39,6 +40,7 @@ export function WorkerDockRowAction({
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
 }) {
   const t = useTranslate()
+  const takeBack = useResearchHandoff()
   // One press per input, each cleared only by its own release: a mouse press, a touch press and a
   // key press can overlap, and none may end, or activate as, another.
   const pointerPresses = useRef(new Map<number, Press & { rect: DOMRect }>())
@@ -76,6 +78,29 @@ export function WorkerDockRowAction({
     readLosses,
     losses: readLosses()
   })
+  const spoken = { name: row.name, title: workerDockSpokenTitle(row.kind, row.title) }
+  const stopping = { ...spoken, reason: workerDockStateLabel(t, 'stopping') }
+  const stopName = takeBack
+    ? t('components.native-chat.workerDock.takeBackName', 'Take back {{name}} · {{title}}', spoken)
+    : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', spoken)
+  const stopUnavailable = takeBack
+    ? t(
+        'components.native-chat.workerDock.takeBackUnavailable',
+        'Take back {{name}} · {{title}} unavailable · {{reason}}',
+        stopping
+      )
+    : t(
+        'components.native-chat.workerDock.stopUnavailable',
+        'Stop {{name}} · {{title}} unavailable · {{reason}}',
+        stopping
+      )
+  const stopTip = pending
+    ? takeBack
+      ? t('components.native-chat.workerDock.takingBack', 'Taking back…')
+      : t('components.native-chat.workerDock.stopping', 'Stopping…')
+    : takeBack
+      ? t('components.native-chat.workerDock.takeBack', 'Take back')
+      : t('components.native-chat.workerDock.stop', 'Stop')
   return (
     // Above the row's stretched open button, so a press here never opens the worker. The row shows
     // it on hover or focus.
@@ -96,19 +121,8 @@ export function WorkerDockRowAction({
                       name: row.name
                     })
                   : pending
-                    ? t(
-                        'components.native-chat.workerDock.stopUnavailable',
-                        'Stop {{name}} · {{title}} unavailable · {{reason}}',
-                        {
-                          name: row.name,
-                          title: workerDockSpokenTitle(row.kind, row.title),
-                          reason: workerDockStateLabel(t, 'stopping')
-                        }
-                      )
-                    : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', {
-                        name: row.name,
-                        title: workerDockSpokenTitle(row.kind, row.title)
-                      })
+                    ? stopUnavailable
+                    : stopName
               }
               aria-disabled={action === 'stop' ? unavailable : pending}
               onPointerDown={(event) => {
@@ -230,10 +244,10 @@ export function WorkerDockRowAction({
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
             {pending
-              ? t('components.native-chat.workerDock.stopping', 'Stopping…')
+              ? stopTip
               : action === 'clear'
                 ? t('components.native-chat.workerDock.clear', 'Clear')
-                : t('components.native-chat.workerDock.stop', 'Stop')}
+                : stopTip}
           </TooltipContent>
         </Tooltip>
       ) : null}
