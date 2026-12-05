@@ -9,7 +9,6 @@ import {
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
 import { type Bot, type BotAgent, botFolderName } from '../../shared/bot-types'
-import { RESEARCH_ASSISTANT_NAME } from '../../shared/project/research-assistant'
 import { assertBotNameFree } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
@@ -21,6 +20,8 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertResearchAssistantBinding } from './research-assistant-dispatch'
+import { ensureResearchAssistantBot, watchResearchHomes } from './bot-research-assistant'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -79,6 +80,7 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    watchResearchHomes(() => this.deps.getStore()?.getFolderWorkspaces?.() ?? [])
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
@@ -154,27 +156,13 @@ export class BotController {
   }
 
   ensureResearchAssistant(repoId: string, chooseAgent: () => Promise<BotAgent>): Promise<Bot> {
-    return this.serialize(async () => {
-      const runtimeStore = this.deps.getStore()
-      const repo = runtimeStore?.getRepo(repoId)
-      if (repo?.projectMode !== 'research') {
-        throw new Error('research_project_not_found')
-      }
-      const store = requireBotStore(runtimeStore)
-      const existing = store.getBots().find((bot) => bot.researchProjectRepoId === repoId)
-      if (existing) {
-        await persistBotStore(store)
-        return existing
-      }
-      const agent = repo.researchAssistantAgent ?? (await chooseAgent())
-      if (runtimeStore?.getRepo(repoId)?.projectMode !== 'research') {
-        throw new Error('research_project_not_found')
-      }
-      return this.saveNewBot(
-        store,
-        await makeBot(this.deps, store, { name: RESEARCH_ASSISTANT_NAME, agent }, {}, repoId)
-      )
-    })
+    return ensureResearchAssistantBot(
+      this.deps,
+      (work) => this.serialize(work),
+      (store, bot) => this.saveNewBot(store, bot),
+      repoId,
+      chooseAgent
+    )
   }
 
   private async saveNewBot(store: BotStore, bot: Bot): Promise<Bot> {
@@ -243,6 +231,7 @@ export class BotController {
         updated.avatarRevision = revision + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
+      assertResearchAssistantBinding(bot, next)
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
       }
@@ -325,7 +314,7 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
-      if (deleteFolder) {
+      if (deleteFolder && !bot.researchProjectRepoId) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
@@ -333,11 +322,14 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      if (store.getFolderWorkspaces().some((entry) => entry.id === bot.folderWorkspaceId)) {
+      if (
+        !bot.researchProjectRepoId &&
+        store.getFolderWorkspaces().some((entry) => entry.id === bot.folderWorkspaceId)
+      ) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(bot.folderWorkspaceId)
       }
-      if (deleteFolder) {
+      if (deleteFolder && !bot.researchProjectRepoId) {
         // Before the record goes, so a failed removal can be retried.
         await this.deps.filesystem.removeTree(folderPath)
       }

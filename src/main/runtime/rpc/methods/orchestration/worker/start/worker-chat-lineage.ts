@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/bot-home-membership'
+import { researchWorkerStartPlacement } from '../../../../../../bots/research-assistant-dispatch'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -12,6 +13,27 @@ import {
   decideWorkerStartMode,
   readWorkerStartModeSettings
 } from '../../structured-workers/orchestration-worker-start-mode'
+
+/** A research assistant's start names its one project folder, whichever worktree the caller asked for. */
+export function researchWorkerParams<T extends { repo?: string; worktree?: string }>(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'listRepos'>,
+  caller: OrchestrationEntryCaller | undefined,
+  params: T,
+  terminal: { address: string } | false | '' | undefined | null
+): T {
+  const drafted = terminal ? { ...params, terminal: terminal.address } : params
+  const placement = researchWorkerStartPlacement({
+    bots: runtime.bots,
+    repos: runtime.listRepos(),
+    caller: sessionCallerOf(caller),
+    repo: drafted.repo,
+    worktree: drafted.worktree
+  })
+  if (placement.repo === drafted.repo && placement.worktree === drafted.worktree) {
+    return drafted
+  }
+  return { ...drafted, repo: placement.repo, worktree: placement.worktree }
+}
 
 /** Workers started from a persistent agent's home, and every worker under them at any depth, start
  *  as chats: the home's own chats start the lineage, and each worker passes its Dispatch's stamp on. */

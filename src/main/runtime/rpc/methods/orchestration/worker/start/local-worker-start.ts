@@ -15,7 +15,7 @@ import {
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
 import { preflightWorkerAgentOnHost } from './launch/worker-agent-host-preflight'
-import { lineageModeForResolvedAgent } from './worker-chat-lineage'
+import { lineageModeForResolvedAgent, researchWorkerParams } from './worker-chat-lineage'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
@@ -74,7 +74,7 @@ export async function startLocalWorker(args: {
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
-  const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
+  const params = researchWorkerParams(runtime, callerSession, args.params, terminal)
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree =
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
@@ -93,7 +93,7 @@ export async function startLocalWorker(args: {
   )
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
-  const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
+  const targetLabel = workerStartTargetLabel({ ...params, createsWorktree, requestedWorktree })
   const {
     agent,
     launch,

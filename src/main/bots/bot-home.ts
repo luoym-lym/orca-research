@@ -6,6 +6,8 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
+import { researchAssistantSoul } from '../../shared/project/research-assistant'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
@@ -136,11 +138,26 @@ export function isBotsProjectGroup(
   )
 }
 
-/** `<bots root>/<bot.folder>`. */
+let researchHomes: (() => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]) | null = null
+
+/** The controller registers this so a research assistant's home is its project folder. */
+export function bindResearchHomeLookup(
+  lookup: () => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]
+): void {
+  researchHomes = lookup
+}
+
+/** `<bots root>/<bot.folder>`, or the project folder when this bot is a research assistant. */
 export function botHomeFolder(
-  bot: Pick<Bot, 'folder'>,
+  bot: Pick<Bot, 'folder'> & Partial<Pick<Bot, 'folderWorkspaceId' | 'researchProjectRepoId'>>,
   botsRoot: string = botsRootFolder()
 ): string {
+  if (bot.researchProjectRepoId && bot.folderWorkspaceId && researchHomes) {
+    const home = researchHomes().find((entry) => entry.id === bot.folderWorkspaceId)
+    if (home?.folderPath) {
+      return home.folderPath
+    }
+  }
   return join(botsRoot, bot.folder)
 }
 
@@ -197,7 +214,9 @@ export function seededBotHomeFiles(bot: Bot, soul?: string): BotHomeFile[] {
   return [
     {
       path: 'SOUL.md',
-      text: soul ?? starterSoul(bot.name)
+      text:
+        soul ??
+        (bot.researchProjectRepoId ? researchAssistantSoul(bot.name) : starterSoul(bot.name))
     },
     { path: 'MEMORY.md', text: BOT_MEMORY_SEED }
   ]
@@ -217,7 +236,11 @@ export async function writeBotHome(
   for (const file of seededBotHomeFiles(bot, soul)) {
     await fs.writeText(join(folder, file.path), file.text, { exclusive: true })
   }
-  for (const file of generatedBotHomeFiles(bot)) {
+  // A research assistant lives in the project folder, so it must not replace that folder's AGENTS.md.
+  const generated = bot.researchProjectRepoId
+    ? generatedBotHomeFiles(bot).filter((file) => file.path === 'bot.json')
+    : generatedBotHomeFiles(bot)
+  for (const file of generated) {
     const path = join(folder, file.path)
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
