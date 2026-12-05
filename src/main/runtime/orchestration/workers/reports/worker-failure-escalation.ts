@@ -1,6 +1,7 @@
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
+import { researchCoordinatorMail } from './research-handoff-mail'
 
 export type WorkerFailureEscalation = {
   /** The worker's own handle: the escalation is from it. */
@@ -46,14 +47,23 @@ export function escalateWorkerFailure(
             displayName: task.display_name
           }).taskTitle
         : ''
-    const { subject, body } = escalation.describe(
+    const described = escalation.describe(
       title ? `"${title}" (${dispatch.task_id})` : dispatch.task_id
     )
+    const takenBack =
+      db.getDispatchContextById?.(dispatch.id)?.termination_reason === 'operator_close'
+    const body = researchCoordinatorMail({
+      sessionId: owningRun?.coordinator_orca_session_id,
+      task: title || dispatch.task_id,
+      body: described.body,
+      kind: escalation.notice ? 'working' : 'stuck',
+      takenBack
+    })
     const message = db.insertMessage({
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,
-      subject,
+      subject: described.subject,
       body,
       type: escalation.notice ? 'status' : 'escalation',
       priority: escalation.notice ? 'normal' : 'high',

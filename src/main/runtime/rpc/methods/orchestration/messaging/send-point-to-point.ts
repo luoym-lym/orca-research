@@ -10,6 +10,7 @@ import {
   reconcileLifecycleMessage
 } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/workers/reports/dispatch-message-binding'
+import { researchSentMail } from '../../../../orchestration/workers/reports/research-handoff-mail'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
@@ -101,7 +102,7 @@ export function sendPointToPointMessage(args: {
       to,
       ...(addressedSession ? { addressedSession } : {}),
       subject: params.subject,
-      body: params.body,
+      body: researchSentMail(db, messageRunId, messageType, params.body, dispatch),
       type: messageType,
       priority: params.priority as MessagePriority,
       threadId: params.threadId,

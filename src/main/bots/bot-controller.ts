@@ -20,7 +20,7 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
 import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
-import { assertResearchAssistantBinding } from './research-assistant-dispatch'
+import { assertResearchAssistantBinding, bindResearchCatalog } from './research-assistant-dispatch'
 import { ensureResearchAssistantBot, watchResearchHomes } from './bot-research-assistant'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
@@ -81,6 +81,10 @@ export class BotController {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     watchResearchHomes(() => this.deps.getStore()?.getFolderWorkspaces?.() ?? [])
+    bindResearchCatalog(() => ({
+      bots: this.deps.getStore()?.getBots?.() ?? [],
+      repos: this.deps.getStore()?.getRepos?.() ?? []
+    }))
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
