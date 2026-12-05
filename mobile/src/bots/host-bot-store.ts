@@ -94,6 +94,40 @@ function botById(botId: string): PhoneBot | null {
   return null
 }
 
+const NO_ASSISTANT_NAMES: ReadonlyMap<string, string> = new Map()
+let assistantNamesCache: ReadonlyMap<string, string> = NO_ASSISTANT_NAMES
+let assistantNamesBots: readonly (readonly PhoneBot[])[] = []
+
+export function researchAssistantNameKey(storeKey: string, repoId: string): string {
+  return `${storeKey}\0${repoId}`
+}
+
+function researchAssistantNames(): ReadonlyMap<string, string> {
+  const bots = [...entries.values()].map((entry) => entry.bots)
+  if (
+    bots.length === assistantNamesBots.length &&
+    bots.every((list, index) => list === assistantNamesBots[index])
+  ) {
+    return assistantNamesCache
+  }
+  const names = new Map<string, string>()
+  for (const [key, entry] of entries) {
+    for (const bot of entry.bots) {
+      if (bot.researchProjectRepoId) {
+        names.set(researchAssistantNameKey(key, bot.researchProjectRepoId), bot.name)
+      }
+    }
+  }
+  assistantNamesBots = bots
+  assistantNamesCache = names.size === 0 ? NO_ASSISTANT_NAMES : names
+  return assistantNamesCache
+}
+
+/** Assistant names by `researchAssistantNameKey`; empty until a host list has been read. */
+export function useResearchAssistantNames(): ReadonlyMap<string, string> {
+  return useSyncExternalStore(subscribe, researchAssistantNames, () => NO_ASSISTANT_NAMES)
+}
+
 /** A bot by id from whichever host listed it; null until a list holding it has been read. */
 export function useHostBotById(botId: string): PhoneBot | null {
   return useSyncExternalStore(
